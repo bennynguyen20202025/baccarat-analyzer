@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Baccarat Card Pattern Analyzer v3 — Dark (Web)</title>
+<style>
+  :root{
+    --bg:#0f1113;
+    --card:#181a1c;
+    --muted:#9aa4a8;
+    --accent:#26c6da;
+    --danger:#ff6b6b;
+    --ok:#7bd389;
+    --panel:#141617;
+  }
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background:var(--bg); color:#e6eef0; padding:14px;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1{margin:6px 0 10px 0;font-size:20px;color:var(--accent)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .card{background:var(--card);border-radius:10px;padding:10px;box-shadow:0 1px 0 rgba(255,255,255,0.02);width:100%}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+  input[type="text"], textarea, select{
+    width:100%;padding:8px;border-radius:8px;border:1px solid #222;background:var(--panel);color:#e6eef0;font-size:15px;
+  }
+  textarea{min-height:90px}
+  button{background:var(--accent);color:#041014;border:0;padding:8px 10px;border-radius:8px;font-weight:600}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid #263238}
+  button.danger{background:var(--danger);color:#fff}
+  small.muted{color:var(--muted);font-size:12px}
+  .summary{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .pill{background:#0b0c0d;padding:8px 10px;border-radius:10px;border:1px solid #202426;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+  th,td{padding:6px;border-bottom:1px solid #101213;text-align:center;color:#dbe7e9}
+  th{font-weight:700;color:var(--muted);font-size:12px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .small{padding:6px 8px;font-size:14px;border-radius:8px}
+  .iconbtn{background:transparent;border:0;color:var(--muted);font-size:16px;padding:6px;border-radius:8px}
+  .hint{color:var(--muted);font-size:13px;margin-top:6px}
+  .toplist{display:flex;gap:8px;flex-direction:column}
+  .topitem{background:#0b0d0e;padding:8px;border-radius:8px;border:1px solid #202425;color:#dbe7e9;cursor:pointer}
+  .result-good{color:var(--ok);font-weight:700}
+  .result-bad{color:var(--danger);font-weight:700}
+  .neutral{color:var(--muted)}
+  @media (max-width:640px){ .grid2{grid-template-columns:1fr} }
+  .muted{color:var(--muted)}
+  pre.smallcode{background:#0b0d0e;padding:8px;border-radius:8px;overflow:auto;color:#dbe7e9}
+</style>
+</head>
+<body>
+
+<h1>Baccarat Card Pattern Analyzer v3 — Dark</h1>
+
+<div class="card" id="dashboardCard">
+  <div class="summary">
+    <div class="pill">Hands: <span id="totalHands">0</span></div>
+    <div class="pill">Player wins: <span id="totalP">0</span>%</div>
+    <div class="pill">Banker wins: <span id="totalB">0</span>%</div>
+    <div class="pill" id="biasPill">Bias: Neutral</div>
+    <div style="margin-left:auto"><button id="btnToggleInput" class="small ghost">Ẩn/Hiện Nhập</button></div>
+  </div>
+  <div style="margin-top:8px;color:var(--muted);font-size:13px">Dashboard: Lưu vĩnh viễn trên trình duyệt (IndexedDB). App thực hiện exact-match theo thứ tự và thống kê ván kế tiếp (next-hand).</div>
+</div>
+
+<div class="card" id="analyzerCard" style="margin-top:10px">
+  <label><strong>🎯 Live Card Analyzer (Exact Match → thống kê Next-hand)</strong></label>
+  <div class="grid2">
+    <div>
+      <label>Nhập pattern (ví dụ: <small class="muted">2 4 5 5</small>)</label>
+      <input id="patternInput" placeholder="ví dụ: 2 4 5 5" />
+    </div>
+    <div>
+      <label>Options</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <label style="margin:0"><input type="checkbox" id="onlyShowAfterReverse" /> Only show after reverse</label>
+        <div style="margin-left:auto"><button id="analyzeBtn" class="small">Analyze (Exact)</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="analyzeResult" style="margin-top:10px"></div>
+  <div class="hint">Ghi chú: Analyzer dùng <strong>exact-match 100% theo thứ tự</strong>. Nếu không có match hoặc không có next-hand → app báo tương ứng.</div>
+</div>
+
+<div class="card" style="margin-top:10px">
+  <label><strong>📈 Top exact patterns (length = 4)</strong></label>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">
+    <div style="flex:1;min-width:220px">
+      <div id="topPatterns" class="toplist"></div>
+    </div>
+    <div style="flex:2;min-width:220px">
+      <label>Pattern detail preview</label>
+      <div id="patternDetail" class="topitem">Chưa có dữ liệu</div>
+    </div>
+  </div>
+</div>
+<div class="card" id="inputCard" style="margin-top:10px">
+  <label><strong>📥 Nhập từng hand (4–6 lá) — dạng: <small class="muted">2 4 5 5 P</small></strong></label>
+  <div style="display:flex;gap:8px;align-items:center">
+    <input id="handInput" placeholder="ví dụ: 2 4 5 5 P  (P hoặc B ở cuối)" />
+    <button id="saveHandBtn" class="small">Save Hand</button>
+    <button id="analyzeHandBtn" class="small ghost">Analyze & Save</button>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+    <button id="exportBtn" class="small ghost">Export JSON</button>
+    <button id="importBtn" class="small ghost">Import JSON</button>
+    <input type="file" id="importFile" style="display:none" accept=".json" />
+    <button id="clearBtn" class="small danger">Clear DB</button>
+    <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
+      <button id="undoBtn" class="iconbtn" title="Undo last (max 10)">↩️</button>
+      <button id="redoBtn" class="iconbtn" title="Redo">🔁</button>
+    </div>
+  </div>
+  <div id="inputHint" class="hint">Lưu ý: nhập 4–6 số (0–9), cách nhau bằng space; sau cùng ghi P hoặc B để chỉ winner. Ví dụ: <code>2 4 5 5 P</code>.</div>
+</div>
+
+<div class="card" id="matchedCard" style="margin-top:10px;display:none">
+  <label><strong>📋 Matched Results</strong></label>
+  <div id="matchedSummary" style="margin-top:8px"></div>
+  <div style="max-height:220px;overflow:auto;margin-top:6px"><table id="matchedTable"><thead><tr><th>#</th><th>Seq</th><th>Cards</th><th>Winner</th><th>Time</th></tr></thead><tbody></tbody></table></div>
+</div>
+
+<script>
+/* --- IndexedDB setup --- */
+const DB_NAME = 'baccarat_card_db_v3';
+const STORE_NAME = 'hands';
+const DB_VERSION = 1;
+let dbHandle = null;
+let handsOrdered = [];
+let seqCounter = 1;
+const UNDO_LIMIT = 10;
+let undoStack = [];
+let redoStack = [];
+
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const r = indexedDB.open(DB_NAME, DB_VERSION);
+    r.onupgradeneeded = e=>{
+      const idb = e.target.result;
+      if(!idb.objectStoreNames.contains(STORE_NAME)){
+        const store = idb.createObjectStore(STORE_NAME, {keyPath:'id', autoIncrement:true});
+        store.createIndex('seqNum', 'seqNum', {unique:true});
+      }
+    };
+    r.onsuccess = e=>{
+      dbHandle = e.target.result;
+      resolve();
+    };
+    r.onerror = e=>reject(e);
+  });
+}
+
+function loadSeqCounter(){
+  const v = localStorage.getItem('baccarat_seq_counter_v3');
+  seqCounter = v ? parseInt(v,10) : 1;
+}
+function bumpSeqCounter(){ localStorage.setItem('baccarat_seq_counter_v3', (++seqCounter).toString()); }
+
+function loadAllHands(){
+  return new Promise((resolve,reject)=>{
+    const tx = dbHandle.transaction(STORE_NAME,'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = e=>{
+      const arr = e.target.result || [];
+      arr.sort((a,b)=>a.seqNum-b.seqNum);
+      handsOrdered = arr;
+      resolve(arr);
+    };
+    req.onerror = e=>reject(e);
+  });
+}
+
+function addHand(record){
+  return new Promise((resolve,reject)=>{
+    const tx = dbHandle.transaction(STORE_NAME,'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.add(record);
+    req.onsuccess = e=>{
+      record.id = e.target.result;
+      resolve(record);
+    };
+    req.onerror = e=>reject(e);
+  });
+}
+
+function deleteById(id){
+  return new Promise((resolve,reject)=>{
+    const tx = dbHandle.transaction(STORE_NAME,'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.delete(id);
+    req.onsuccess = ()=>resolve();
+    req.onerror = e=>reject(e);
+  });
+}
+
+/* --- UI references --- */
+const totalHandsEl = document.getElementById('totalHands');
+const totalPEl = document.getElementById('totalP');
+const totalBEl = document.getElementById('totalB');
+const biasPill = document.getElementById('biasPill');
+
+const btnToggleInput = document.getElementById('btnToggleInput');
+const inputCard = document.getElementById('inputCard');
+
+const patternInput = document.getElementById('patternInput');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const analyzeResult = document.getElementById('analyzeResult');
+
+const topPatternsEl = document.getElementById('topPatterns');
+const patternDetail = document.getElementById('patternDetail');
+
+const handInput = document.getElementById('handInput');
+const saveHandBtn = document.getElementById('saveHandBtn');
+const analyzeHandBtn = document.getElementById('analyzeHandBtn');
+
+const exportBtn = document.getElementById('exportBtn');
+const importBtn = document.getElementById('importBtn');
+const importFile = document.getElementById('importFile');
+const clearBtn = document.getElementById('clearBtn');
+
+const undoBtn = document.getElementById('undoBtn');
+const redoBtn = document.getElementById('redoBtn');
+
+const matchedCard = document.getElementById('matchedCard');
+const matchedSummary = document.getElementById('matchedSummary');
+const matchedTableBody = document.querySelector('#matchedTable tbody');
+
+let inputVisible = true;
+btnToggleInput.addEventListener('click', ()=>{
+  inputVisible = !inputVisible;
+  document.getElementById('inputCard').style.display = inputVisible? 'block' : 'none';
+  localStorage.setItem('bca_input_visible_v3', inputVisible ? '1' : '0');
+});
+
+/* --- parse and validation --- */
+function parseHandInput(text){
+  if(!text) return null;
+  const parts = text.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  if(parts.length < 5) return null;
+  const winner = parts[parts.length-1];
+  if(!(winner === 'P' || winner === 'B' || winner === 'T' || winner === '*')) return null;
+  const cardParts = parts.slice(0, parts.length-1).map(x=>{
+    const num = parseInt(x,10);
+    return isNaN(num)? null : Math.max(0, Math.min(9, num));
+  });
+  if(cardParts.some(v=>v===null)) return null;
+  if(cardParts.length < 4 || cardParts.length > 6) return null;
+  return {cards: cardParts, winner};
+}
+
+/* --- save / analyze / UI update --- */
+async function saveHandFromInput(){
+  const parsed = parseHandInput(handInput.value);
+  if(!parsed){ alert('Input invalid. Format: 4–6 numbers (0–9) separated by space, ending with P, B, T or *'); return; }
+  const record = { seqNum: seqCounter, cards: parsed.cards, winner: parsed.winner, ts: new Date().toISOString() };
+  try{
+    const saved = await addHand(record);
+    handsOrdered.push(saved);
+    handsOrdered.sort((a,b)=>a.seqNum - b.seqNum);
+    bumpSeqCounter();
+    undoStack.push({type:'add', record:saved});
+    if(undoStack.length > UNDO_LIMIT) undoStack.shift();
+    redoStack = [];
+    updateUI();
+    handInput.value = '';
+    document.getElementById('analyzerCard').scrollIntoView({behavior:'smooth'});
+  }catch(err){
+    console.error(err); alert('Save failed: '+(err.message||err));
+  }
+}
+function analyzePatternExact(patternArr, options={onlyShowAfterReverse:false}){
+  analyzeResult.innerHTML = '';
+  if(!patternArr || patternArr.length===0){
+    analyzeResult.innerHTML = '<div class="neutral">Nhập pattern (ví dụ: 2 4 5 5)</div>';
+    return;
+  }
+  const len = patternArr.length;
+  const matches = [];
+  for(let i=0;i<handsOrdered.length;i++){
+    const h = handsOrdered[i];
+    if(h.cards.length < len) continue;
+    let ok = true;
+    for(let k=0;k<len;k++){
+      if(h.cards[k] !== patternArr[k]) { ok = false; break; }
+    }
+    if(ok) matches.push(i);
+  }
+  if(matches.length === 0){
+    analyzeResult.innerHTML = `<div class="neutral">No exact matches found in database.</div>`;
+    return;
+  }
+  let nextCounts = {P:0,B:0,T:0,'*':0};
+  let usableMatches = 0;
+  const matchedSamples = [];
+  for(const idx of matches){
+    const nextIdx = idx + 1;
+    if(nextIdx < handsOrdered.length){
+      usableMatches++;
+      const nextHand = handsOrdered[nextIdx];
+      if(nextCounts[nextHand.winner] !== undefined) nextCounts[nextHand.winner]++;
+      matchedSamples.push({seqNum: handsOrdered[idx].seqNum, patternHand: handsOrdered[idx], nextHand});
+    }
+  }
+  if(usableMatches === 0){
+    analyzeResult.innerHTML = `<div class="neutral">Matches found (${matches.length}) but no next-hand available for any (all last-of-db). No stats.</div>`;
+    return;
+  }
+  const outPercent = Object.keys(nextCounts).map(k=>`${k}: ${(nextCounts[k]/usableMatches*100).toFixed(1)}%`).join(' | ');
+  let out = `<div>Pattern <strong>${patternArr.join(' ')}</strong></div>`;
+  out += `<div style="margin-top:8px">Exact matches total: ${matches.length} — usable (with next-hand): ${usableMatches}</div>`;
+  out += `<div style="margin-top:6px"><strong>Next-hand distribution</strong>: ${outPercent}</div>`;
+  analyzeResult.innerHTML = out;
+
+  // Buttons
+  out += `<div style="margin-top:8px"><button id="showMatchesBtn" class="small ghost">Show matched examples</button> <button id="exportMatchesBtn" class="small">Export matches</button></div>`;
+  analyzeResult.innerHTML = out;
+  document.getElementById('showMatchesBtn').onclick = ()=> showMatchedSamples(matchedSamples);
+  document.getElementById('exportMatchesBtn').onclick = ()=> exportMatches(matchedSamples);
+}
+
+function showMatchedSamples(samples){
+  matchedCard.style.display = 'block';
+  matchedSummary.innerHTML = `Showing ${samples.length} matched examples (each with its next hand)`;
+  matchedTableBody.innerHTML = '';
+  samples.forEach((s,idx)=>{
+    const cur = s.patternHand;
+    const nxt = s.nextHand;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${idx+1}</td><td>${cur.seqNum}</td><td>${cur.cards.join(' ')}</td><td>${nxt.winner}</td><td>${new Date(nxt.ts).toLocaleString()}</td>`;
+    matchedTableBody.appendChild(tr);
+  });
+  matchedCard.scrollIntoView({behavior:'smooth'});
+}
+function exportMatches(samples){
+  const arr = samples.map(s=>({patternSeqNum:s.patternHand.seqNum, patternCards:s.patternHand.cards, nextSeqNum:s.nextHand.seqNum, nextWinner:s.nextHand.winner}));
+  const blob = new Blob([JSON.stringify(arr,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'matched_subset.json'; a.click();
+}
+
+function computeGlobalBias(){
+  const total = handsOrdered.length;
+  if(total === 0) return {pPct:0,bPct:0};
+  const p = handsOrdered.filter(h=>h.winner==='P').length;
+  const b = handsOrdered.filter(h=>h.winner==='B').length;
+  const pPct = (p/total*100); const bPct = (b/total*100);
+  return {pPct,bPct};
+}
+
+function updateUI(){
+  const total = handsOrdered.length;
+  totalHandsEl.textContent = total;
+  const bias = computeGlobalBias();
+  totalPEl.textContent = bias.pPct? bias.pPct.toFixed(1): '0.0';
+  totalBEl.textContent = bias.bPct? bias.bPct.toFixed(1): '0.0';
+  const diff = Math.abs(bias.pPct - bias.bPct).toFixed(2);
+  if(bias.pPct > bias.bPct) biasPill.textContent = `Bias: Player +${diff}%`;
+  else if(bias.bPct > bias.pPct) biasPill.textContent = `Bias: Banker +${diff}%`;
+  else biasPill.textContent = `Bias: Neutral`;
+}
+
+async function undo(){
+  if(undoStack.length === 0){ alert('Không còn hành động nào để hoàn tác.'); return; }
+  const op = undoStack.pop();
+  redoStack.push(op);
+  if(redoStack.length>UNDO_LIMIT) redoStack.shift();
+  if(op.type === 'add'){
+    await deleteById(op.record.id);
+    handsOrdered = handsOrdered.filter(h=>h.id !== op.record.id);
+  }
+  updateUI();
+}
+async function redo(){
+  if(redoStack.length === 0){ alert('Không có gì để khôi phục.'); return; }
+  const op = redoStack.pop();
+  if(op.type === 'add'){
+    const rec = op.record;
+    const saved = await addHand(rec);
+    handsOrdered.push(saved); handsOrdered.sort((a,b)=>a.seqNum-b.seqNum);
+    undoStack.push({type:'add', record:saved});
+  }
+  updateUI();
+}
+
+/* --- Export / Import / Clear --- */
+exportBtn.onclick = ()=> {
+  if(!handsOrdered.length){ alert('Database rỗng.'); return; }
+  const blob = new Blob([JSON.stringify(handsOrdered,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'baccarat_card_db.json'; a.click();
+};
+importBtn.onclick = ()=> importFile.click();
+importFile.onchange = e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = async ev=>{
+    try{
+      const arr = JSON.parse(ev.target.result);
+      if(!Array.isArray(arr)) throw new Error('Invalid JSON');
+      for(const rec of arr){
+        if(!rec.cards || !Array.isArray(rec.cards) || !rec.winner) continue;
+        rec.seqNum = seqCounter++;
+        await addHand(rec);
+      }
+      localStorage.setItem('baccarat_seq_counter_v3', seqCounter.toString());
+      await loadAllHands(); updateUI(); alert('Import hoàn tất.');
+    }catch(err){ alert('Import lỗi: '+err.message); }
+  };
+  r.readAsText(f);
+};
+clearBtn.onclick = async ()=> {
+  if(!confirm('Are you sure you want to clear all data? This will delete all saved hands.')) return;
+  const tx = dbHandle.transaction(STORE_NAME,'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  const req = store.clear();
+  req.onsuccess = async ()=>{ handsOrdered = []; seqCounter = 1; localStorage.setItem('baccarat_seq_counter_v3', seqCounter.toString()); updateUI(); alert('Database cleared.'); };
+  req.onerror = ()=> alert('Clear failed.');
+};
+
+/* --- UI events --- */
+saveHandBtn.onclick = saveHandFromInput;
+analyzeHandBtn.onclick = ()=> {
+  const raw = handInput.value.trim();
+  const parts = raw.toUpperCase().split(/\s+/).filter(Boolean);
+  if(parts.length >= 4){
+    const patternCards = parts.slice(0, Math.min(6, parts.length-1)).map(x=>parseInt(x,10)).filter(x=>!isNaN(x));
+    patternInput.value = patternCards.join(' ');
+    analyzeBtn.click();
+  } else alert('Nhập tối thiểu 4 số trước khi analyze.');
+};
+analyzeBtn.onclick = ()=> {
+  const raw = patternInput.value.trim().toUpperCase();
+  if(!raw){ analyzePatternExact([]); return; }
+  const parts = raw.split(/\s+/).filter(Boolean).map(x=>parseInt(x,10)).filter(x=>!isNaN(x));
+  if(parts.length === 0){ analyzeResult.innerHTML = '<div class="neutral">Pattern invalid</div>'; return;}
+  analyzePatternExact(parts);
+};
+undoBtn.onclick = undo; redoBtn.onclick = redo;
+
+handInput.addEventListener('input', ()=> {
+  handInput.value = handInput.value.toUpperCase().replace(/[^0-9P,B,T,*\s]/gi,'').replace(/,/g,' ').replace(/\s+/g,' ').trimStart();
+});
+patternInput.addEventListener('input', ()=> {
+  patternInput.value = patternInput.value.toUpperCase().replace(/[^0-9\s]/g,'').replace(/\s+/g,' ').trimStart();
+});
+
+/* --- init --- */
+(async function init(){
+  try{
+    await openDB();
+    loadSeqCounter();
+    await loadAllHands();
+    inputVisible = localStorage.getItem('bca_input_visible_v3') !== '0';
+    document.getElementById('inputCard').style.display = inputVisible ? 'block' : 'none';
+    updateUI();
+  }catch(err){
+    console.error('Init error', err); alert('Khởi tạo DB lỗi: '+err.message);
+  }
+})();
+</script>
+</body>
+</html>
